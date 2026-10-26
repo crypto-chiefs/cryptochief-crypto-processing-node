@@ -30,7 +30,7 @@ and `instanceof`-friendly error codes.
 
 ## Install
 
-Current version: `0.16.0`.
+Current version: `0.16.1`.
 
 ```bash
 npm install @cryptochiefs/cryptochief-crypto-processing-node
