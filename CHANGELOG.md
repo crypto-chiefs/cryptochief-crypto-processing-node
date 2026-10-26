@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Solana account metas in contract calls are sent as `address`, the field the API reads. `SolanaAccount` takes `address`; `{ pubkey }` (`LegacySolanaAccount`) is deprecated and sent as `address`.
+
 ## [0.16.0] — 2026-10-21
 
 - `BatchItemResult.httpStatus` (wire `http_status`) on failed items from `payouts.batchEstimate` and `payouts.batchExecute`; absent on successful items

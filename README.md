@@ -358,9 +358,9 @@ const signed = await client.transactions.signAnchorCall({
   method: 'initialize',
   args: [borshU64(1_000_000n), borshString('hello'), borshPubkey('Recipient...')],
   accounts: [
-    { pubkey: 'YourWallet...', isSigner: true, isWritable: true },
-    { pubkey: 'DataAcct...', isSigner: false, isWritable: true },
-    { pubkey: '11111111111111111111111111111111', isSigner: false, isWritable: false },
+    { address: 'YourWallet...', isSigner: true, isWritable: true },
+    { address: 'DataAcct...', isSigner: false, isWritable: true },
+    { address: '11111111111111111111111111111111', isSigner: false, isWritable: false },
   ],
 });
 ```

@@ -280,3 +280,49 @@ describe('transaction confirmations', () => {
     ]);
   });
 });
+
+describe('solana account meta', () => {
+  const sent = async (run: (c: CryptoChiefClient) => Promise<unknown>) => {
+    const { client, calls } = makeClient(() => json(200, { uuid: 'u', status: 'signed' }));
+    await run(client);
+    return JSON.parse(calls[0]!.init.body as string);
+  };
+
+  it('sends address, is_signer, is_writable', async () => {
+    const body = await sent((c) =>
+      c.transactions.signSolanaCall({
+        network: 'SOLANA_DEVNET',
+        fromAddress: 'From',
+        program: 'Prog',
+        instructionData: new Uint8Array([1, 2]),
+        accounts: [
+          { address: 'A', isSigner: true, isWritable: true },
+          { pubkey: 'P', isSigner: false, isWritable: false },
+        ],
+      }),
+    );
+    expect(body.calls).toEqual([
+      {
+        to: 'Prog',
+        data: 'AQI=',
+        accounts: [
+          { address: 'A', is_signer: true, is_writable: true },
+          { address: 'P', is_signer: false, is_writable: false },
+        ],
+      },
+    ]);
+  });
+
+  it('passes calls with wire-form accounts through unchanged', async () => {
+    const call = { to: 'Prog', data: 'AQI=', accounts: [{ address: 'A', is_signer: true, is_writable: false }] };
+    const body = await sent((c) =>
+      c.transactions.sign({
+        network: 'SOLANA_DEVNET',
+        fromAddress: 'From',
+        type: TxType.Contract,
+        calls: [call as never],
+      }),
+    );
+    expect(body.calls).toEqual([call]);
+  });
+});

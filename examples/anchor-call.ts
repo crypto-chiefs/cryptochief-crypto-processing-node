@@ -24,9 +24,9 @@ const signed = await client.transactions.signAnchorCall({
   method: 'initialize',
   args: [borshU64(1_000_000n), borshString('hello')],
   accounts: [
-    { pubkey: from, isSigner: true, isWritable: true },
-    { pubkey: need('DATA_ACCT'), isSigner: false, isWritable: true },
-    { pubkey: '11111111111111111111111111111111', isSigner: false, isWritable: false }, // system program
+    { address: from, isSigner: true, isWritable: true },
+    { address: need('DATA_ACCT'), isSigner: false, isWritable: true },
+    { address: '11111111111111111111111111111111', isSigner: false, isWritable: false }, // system program
   ],
   urlCallback: 'https://example.com/webhooks/transaction',
 });

@@ -50,9 +50,24 @@ export function isTransactionTerminal(status: string): boolean {
 
 /** Solana account meta (mirrors `AccountMeta`). */
 export interface SolanaAccount {
+  /** Base58 account address. */
+  address: string;
+  isSigner: boolean;
+  isWritable: boolean;
+}
+
+/** @deprecated Use {@link SolanaAccount}; `pubkey` is sent as `address`. */
+export interface LegacySolanaAccount {
   pubkey: string;
   isSigner: boolean;
   isWritable: boolean;
+}
+
+/** Sends a deprecated `pubkey` as `address`. */
+function accountMeta(a: SolanaAccount | LegacySolanaAccount): SolanaAccount {
+  if (!('pubkey' in a)) return a;
+  const { pubkey, ...rest } = a as LegacySolanaAccount & { address?: string };
+  return { ...rest, address: rest.address || pubkey };
 }
 
 /**
@@ -66,7 +81,7 @@ export interface ContractCall {
   to: string;
   value?: string;
   data: string;
-  accounts?: SolanaAccount[];
+  accounts?: (SolanaAccount | LegacySolanaAccount)[];
   bounce?: boolean;
 }
 
@@ -232,7 +247,7 @@ export interface AnchorCallRequest {
   program: string;
   method: string;
   args: BorshValue[];
-  accounts: SolanaAccount[];
+  accounts: (SolanaAccount | LegacySolanaAccount)[];
   urlCallback?: string;
 }
 
@@ -241,7 +256,7 @@ export interface SolanaCallRequest {
   fromAddress: string;
   program: string;
   instructionData: Uint8Array;
-  accounts: SolanaAccount[];
+  accounts: (SolanaAccount | LegacySolanaAccount)[];
   urlCallback?: string;
 }
 
@@ -337,7 +352,8 @@ export class TransactionsService extends BaseService {
    * - call `execute` before it elapses.
    */
   sign(req: SignTransactionRequest, opts?: RequestOptions): Promise<SignTransactionResponse> {
-    return this.call('/v1/transaction/signature', req, opts);
+    const calls = req.calls?.map((c) => (c.accounts ? { ...c, accounts: c.accounts.map(accountMeta) } : c));
+    return this.call('/v1/transaction/signature', calls ? { ...req, calls } : req, opts);
   }
 
   /** Broadcast a previously-signed transaction by uuid. */
