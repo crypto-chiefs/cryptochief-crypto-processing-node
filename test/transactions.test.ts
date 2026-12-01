@@ -196,6 +196,74 @@ describe('transaction fee estimate', () => {
     expect(isApiError(err, ErrorCode.ContractEstimateUnsupported)).toBe(true);
     expect((err as ApiError).httpStatus).toBe(400);
   });
+
+  it('estimates sending the whole balance with full and no value', async () => {
+    const { client, calls } = makeClient(() =>
+      json(
+        200,
+        estimateTx({
+          network: 'BTC_MAINNET',
+          chain_family: 'BTC_UTXO',
+          estimated_fee: '0.0000033',
+          required: '0.06644202',
+          value: '6643872',
+          sendable: '0.06643872',
+        }),
+      ),
+    );
+
+    const out = await client.transactions.estimate({
+      network: 'BTC_MAINNET',
+      fromAddress: 'bc1qfrom',
+      type: TxType.Native,
+      toAddress: 'bc1qto',
+      full: true,
+    });
+
+    const body = JSON.parse(calls[0]!.init.body as string);
+    expect(body).toEqual({
+      network: 'BTC_MAINNET',
+      from_address: 'bc1qfrom',
+      type: 'native',
+      to_address: 'bc1qto',
+      full: true,
+    });
+    expect(body).not.toHaveProperty('value');
+    expect(out.value).toBe('6643872');
+    expect(out.sendable).toBe('0.06643872');
+    expect(out.required).toBe('0.06644202');
+  });
+
+  it('sends no full field without full, and decodes no value or sendable', async () => {
+    const { client, calls } = makeClient(() => json(200, estimateTx({})));
+
+    const out = await client.transactions.estimate({
+      network: 'BTC_MAINNET',
+      fromAddress: 'bc1qfrom',
+      toAddress: 'bc1qto',
+      value: '1000',
+    });
+
+    expect(JSON.parse(calls[0]!.init.body as string)).not.toHaveProperty('full');
+    expect(out.value).toBeUndefined();
+    expect(out.sendable).toBeUndefined();
+  });
+
+  it.each([
+    ['FULL_ESTIMATE_UNSUPPORTED', ErrorCode.FullEstimateUnsupported],
+    ['VALUE_NOT_ALLOWED_WITH_FULL', ErrorCode.ValueNotAllowedWithFull],
+    ['INSUFFICIENT_BALANCE: spendable 400, fee 330', ErrorCode.InsufficientBalance],
+  ])('propagates %s for a full estimate', async (msg, code) => {
+    const { client } = makeClient(() => json(400, { ok: false, error: 'SERVICE_ERROR', msg }));
+
+    const err = await client.transactions
+      .estimate({ network: 'BTC_MAINNET', fromAddress: 'bc1qfrom', toAddress: 'bc1qto', full: true })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).code.startsWith(code)).toBe(true);
+    expect((err as ApiError).httpStatus).toBe(400);
+  });
 });
 
 describe('transaction confirmations', () => {

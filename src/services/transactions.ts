@@ -131,6 +131,14 @@ export interface EstimateTransactionRequest {
   value?: string;
   /** Token contract for `token` type. */
   contract?: string;
+  /**
+   * `true` quotes sending the whole spendable balance of `fromAddress`: omit
+   * `value`, and the response's `value` is the amount to sign. Bitcoin,
+   * Litecoin, Bitcoin Cash and Dogecoin, `native` only; otherwise refused with
+   * `FULL_ESTIMATE_UNSUPPORTED`, and `value` alongside with
+   * `VALUE_NOT_ALLOWED_WITH_FULL`.
+   */
+  full?: boolean;
 }
 
 export interface EstimateTransactionResponse {
@@ -147,6 +155,14 @@ export interface EstimateTransactionResponse {
   required: string;
   /** `required` in USD; empty string when no rate is available. */
   requiredFiat?: string;
+  /**
+   * Only with `full`: the amount to sign, in base units - the spendable balance
+   * minus `estimatedFee`. Sign it with the same network and addresses.
+   * `required` is then the spendable balance itself.
+   */
+  value?: string;
+  /** Only with `full`: `value` in the native coin (human-readable). */
+  sendable?: string;
 
   // TRON-only fee breakdown; absent entirely on other networks.
 
