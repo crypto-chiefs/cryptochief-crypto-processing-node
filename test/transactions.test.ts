@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CryptoChiefClient } from '../src/client';
-import { ApiError, ErrorCode, isApiError } from '../src/errors';
+import { ApiError, ErrorCode, isApiError, isRetryable } from '../src/errors';
 import { TxStatus, TxType, isTransactionTerminal } from '../src/services/transactions';
 
 interface Captured {
@@ -263,6 +263,65 @@ describe('transaction fee estimate', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).code.startsWith(code)).toBe(true);
     expect((err as ApiError).httpStatus).toBe(400);
+  });
+
+  it('propagates VALUE_BELOW_DUST_LIMIT with its suffix on estimate and does not retry it', async () => {
+    const msg = 'VALUE_BELOW_DUST_LIMIT: value 545, minimum 546';
+    const { client, calls } = makeClient(() => json(400, { ok: false, error: 'SERVICE_ERROR', msg }));
+
+    const err = await client.transactions
+      .estimate({
+        network: 'BTC_MAINNET',
+        fromAddress: 'bc1qfrom',
+        type: TxType.Native,
+        toAddress: 'bc1qto',
+        value: '545',
+      })
+      .catch((e: unknown) => e);
+
+    expect(ErrorCode.ValueBelowDustLimit).toBe('VALUE_BELOW_DUST_LIMIT');
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0]!.init.body as string)).toMatchObject({
+      network: 'BTC_MAINNET',
+      value: '545',
+    });
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).httpStatus).toBe(400);
+    expect((err as ApiError).code).toBe(msg);
+    expect((err as ApiError).code.startsWith(ErrorCode.ValueBelowDustLimit)).toBe(true);
+    expect(isRetryable(err)).toBe(false);
+  });
+});
+
+describe('transaction sign dust limit', () => {
+  it('propagates VALUE_BELOW_DUST_LIMIT with its suffix on sign and does not retry it', async () => {
+    const msg = 'VALUE_BELOW_DUST_LIMIT: value 99999, minimum 100000';
+    const { client, calls } = makeClient(() => json(400, { ok: false, error: 'SERVICE_ERROR', msg }));
+
+    const err = await client.transactions
+      .sign({
+        network: 'DOGECOIN_MAINNET',
+        fromAddress: 'DFrom',
+        type: TxType.Native,
+        toAddress: 'DTo',
+        value: '99999',
+      })
+      .catch((e: unknown) => e);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toMatch(/\/v1\/transaction\/signature$/);
+    expect(JSON.parse(calls[0]!.init.body as string)).toEqual({
+      network: 'DOGECOIN_MAINNET',
+      from_address: 'DFrom',
+      type: 'native',
+      to_address: 'DTo',
+      value: '99999',
+    });
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).httpStatus).toBe(400);
+    expect((err as ApiError).code).toBe(msg);
+    expect((err as ApiError).code.startsWith(ErrorCode.ValueBelowDustLimit)).toBe(true);
+    expect(isRetryable(err)).toBe(false);
   });
 });
 

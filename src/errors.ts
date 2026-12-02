@@ -152,12 +152,26 @@ export const ErrorCode = {
    * Transaction estimate or sign of a token transfer: `from_address` holds less
    * of the token than `value` (HTTP 400). Execute reports it as
    * `PREFLIGHT_FAILED: insufficient_balance`. On Bitcoin, Litecoin, Bitcoin
-   * Cash and Dogecoin the code carries amounts in base units; compare with
-   * `code.startsWith(...)`: `INSUFFICIENT_BALANCE: spendable <n>, required <n>
-   * including fee <n>` (`spendable - fee` is the most the wallet can send) or,
-   * with `full`, `INSUFFICIENT_BALANCE: spendable <n>, fee <n>`.
+   * Cash and Dogecoin (estimate and sign, HTTP 400) the code carries amounts in
+   * base units; compare with `code.startsWith(...)`:
+   * `INSUFFICIENT_BALANCE: spendable <n>, required <n> including fee <n>` when
+   * `value` plus fee exceeds the spendable balance, or, with `full`,
+   * `INSUFFICIENT_BALANCE: spendable <n>, fee <n>` when the spendable balance
+   * does not cover the fee and the minimum output. An estimate with
+   * `full: true` returns the exact maximum the wallet can send in `value`.
    */
   InsufficientBalance: 'INSUFFICIENT_BALANCE',
+  /**
+   * Transaction estimate or sign on Bitcoin, Litecoin, Bitcoin Cash and
+   * Dogecoin, testnets included: `value` is below the network's minimum output,
+   * 546 base units on Bitcoin, Litecoin and Bitcoin Cash, 100000 on Dogecoin
+   * (HTTP 400; nothing is signed). Arrives as
+   * `VALUE_BELOW_DUST_LIMIT: value <n>, minimum <n>`; compare with
+   * `code.startsWith(...)`. Also reported without the suffix as `error_reason`
+   * on a `system_fail` payout (and its webhook) or a `failed` withdrawal, with
+   * nothing sent and the reserved funds available again.
+   */
+  ValueBelowDustLimit: 'VALUE_BELOW_DUST_LIMIT',
   /**
    * EVM sign: the transaction reverted in simulation (HTTP 400). The contract's
    * reason may follow (`SIMULATION_REVERTED: <reason>`); compare with
