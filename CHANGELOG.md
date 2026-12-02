@@ -1,9 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [0.17.0] — 2026-12-02
 
 - Send the whole balance of a Bitcoin, Litecoin, Bitcoin Cash or Dogecoin wallet: `transactions.estimate({ full: true })` quotes it without `value`, and the response's `value` (base units, the amount to sign) and `sendable` (native coin) carry the result.
-- `ErrorCode.FullEstimateUnsupported`, `ErrorCode.ValueNotAllowedWithFull`; with `full`, `INSUFFICIENT_BALANCE` arrives as `INSUFFICIENT_BALANCE: spendable <n>, fee <n>`.
+- `ErrorCode.FullEstimateUnsupported`, `ErrorCode.ValueNotAllowedWithFull`; with `full`, `INSUFFICIENT_BALANCE` arrives as `INSUFFICIENT_BALANCE: spendable <n>, fee <n>`. The exact maximum a wallet can send is `value` from `transactions.estimate({ full: true })`.
+- `ErrorCode.ValueBelowDustLimit` (`VALUE_BELOW_DUST_LIMIT`): `transactions.estimate` and `transactions.sign` on Bitcoin, Litecoin, Bitcoin Cash and Dogecoin refuse `value` below the network's minimum output — 546 base units on Bitcoin, Litecoin and Bitcoin Cash, 100000 on Dogecoin — with `VALUE_BELOW_DUST_LIMIT: value <n>, minimum <n>` (HTTP 400, match by prefix; nothing is signed); a payout (`system_fail`) or withdrawal (`failed`) for such an amount finishes with `error_reason` `VALUE_BELOW_DUST_LIMIT`.
 
 ## [0.16.1] — 2026-10-26
 
