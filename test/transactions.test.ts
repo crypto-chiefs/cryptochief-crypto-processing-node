@@ -261,7 +261,11 @@ describe('transaction fee estimate', () => {
       .catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).code).toBe(msg);
     expect((err as ApiError).code.startsWith(code)).toBe(true);
+    if (!msg.includes(':')) {
+      expect((err as ApiError).code).toBe(code);
+    }
     expect((err as ApiError).httpStatus).toBe(400);
   });
 

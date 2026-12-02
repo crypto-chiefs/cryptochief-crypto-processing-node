@@ -169,7 +169,9 @@ export const ErrorCode = {
    * `VALUE_BELOW_DUST_LIMIT: value <n>, minimum <n>`; compare with
    * `code.startsWith(...)`. Also reported without the suffix as `error_reason`
    * on a `system_fail` payout (and its webhook) or a `failed` withdrawal, with
-   * nothing sent and the reserved funds available again.
+   * nothing sent and the reserved funds available again. Create a new payout
+   * with a new `order_id` (or a new withdrawal) for an amount at or above the
+   * minimum.
    */
   ValueBelowDustLimit: 'VALUE_BELOW_DUST_LIMIT',
   /**
