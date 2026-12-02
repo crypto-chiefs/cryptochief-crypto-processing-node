@@ -285,6 +285,7 @@ describe('transaction fee estimate', () => {
 
     expect(ErrorCode.ValueBelowDustLimit).toBe('VALUE_BELOW_DUST_LIMIT');
     expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toMatch(/\/v1\/transaction\/estimate$/);
     expect(JSON.parse(calls[0]!.init.body as string)).toMatchObject({
       network: 'BTC_MAINNET',
       value: '545',
