@@ -24,8 +24,8 @@ export class PollTimeoutError<T> extends CryptoChiefError {
 
 /**
  * Poll `fetchOne` until `isTerminal` is satisfied or the timeout elapses.
- * HTTP 502, 503, 504 and network errors are tolerated and polled again on the
- * next tick; any other error, 500 included, propagates immediately. On timeout
+ * Errors for which `isRetryable` holds are tolerated and polled again on the
+ * next tick; any other error propagates immediately. On timeout
  * a {@link PollTimeoutError} carrying the last observed state is thrown.
  */
 export async function waitForTerminal<T>(

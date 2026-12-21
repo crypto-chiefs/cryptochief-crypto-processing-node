@@ -2,7 +2,7 @@ import { createPrivateKey, randomBytes, type KeyObject } from 'node:crypto';
 import { CryptoChiefError, ErrorCode, isRetryable } from './errors';
 import { HMAC_V1_HEADERS, isBlankApiKey, signHmacV1, upperAsciiMethod } from './sign';
 import { encodeRequestBody } from './body';
-import { backoffDelay, networkError, parseApiError, sleep } from './transport';
+import { backoffDelay, networkError, parseApiError, parseOriginalStatus, sleep } from './transport';
 import { decryptRsaOaep, RsaKeyNotConfiguredError } from './rsa';
 import { TonRpc } from './ton/rpc';
 import { PayoutsService } from './services/payouts';
@@ -51,8 +51,9 @@ export interface ClientOptions {
   /** Per-attempt request timeout in milliseconds. Default 60000. */
   timeoutMs?: number;
   /**
-   * Automatic retries for HTTP 502, 503, 504 and network errors. Default 3.
-   * Set 0 to disable. Other statuses, 500 included, are not retried.
+   * Automatic retries for HTTP 502, 503, 504, network errors and the HTTP 429
+   * answers `isRetryable` accepts. Default 3. Set 0 to disable. Other
+   * statuses, any other 429 and 500 included, are not retried.
    * Idempotency is provided by `order_id` (payout) and `uuid` (transaction
    * execute), so retries are safe.
    */
@@ -216,7 +217,8 @@ export class CryptoChiefClient {
    * ```
    *
    * Encodes the body as JSON once, signs every attempt with HMAC v1, retries
-   * HTTP 502, 503, 504 and network errors, and returns the parsed JSON. The
+   * HTTP 502, 503, 504, network errors and the HTTP 429 answers `isRetryable`
+   * accepts, and returns the parsed JSON. The
    * method is signed and sent upper-cased over `a`-`z`; anything that is not an
    * RFC 9110 token throws {@link CryptoChiefError}, as does a body on `GET` or
    * `HEAD`.
@@ -312,7 +314,7 @@ export class CryptoChiefClient {
         }
       }
 
-      const apiErr = parseApiError(resp.status, text);
+      const apiErr = parseApiError(resp.status, text, parseOriginalStatus(resp.headers.get('X-CC-Original-Status')));
       if (isRetryable(apiErr)) {
         lastErr = apiErr;
         continue;

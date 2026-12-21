@@ -19,7 +19,7 @@ import { ApiError, ErrorCode } from './errors';
  * Without a code the result is `HTTP_<status>`. `server_time` is read from the
  * top level, else from `error.details`. The body stays on {@link ApiError.raw}.
  */
-export function parseApiError(status: number, body: string): ApiError {
+export function parseApiError(status: number, body: string, originalStatus?: number): ApiError {
   let env: Record<string, unknown> = {};
   try {
     const parsed: unknown = JSON.parse(body);
@@ -51,7 +51,16 @@ export function parseApiError(status: number, body: string): ApiError {
     message: message ?? '',
     raw: body,
     serverTime,
+    originalStatus,
   });
+}
+
+/** Reads `X-CC-Original-Status`: a three-digit HTTP status, else undefined. */
+export function parseOriginalStatus(value: string | null | undefined): number | undefined {
+  const text = (value ?? '').trim();
+  if (!/^[0-9]{3}$/.test(text)) return undefined;
+  const n = Number(text);
+  return n >= 100 && n <= 599 ? n : undefined;
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {

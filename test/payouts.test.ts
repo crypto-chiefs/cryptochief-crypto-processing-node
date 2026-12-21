@@ -184,6 +184,7 @@ describe('batch payout HTTP statuses', () => {
     [400, false],
     [408, false],
     [500, false],
+    [429, true],
     [502, true],
     [503, false],
     [504, false],

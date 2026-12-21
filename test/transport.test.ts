@@ -222,6 +222,75 @@ describe('transport', () => {
     expect(calls.length).toBe(1);
   });
 
+  describe('HTTP 429', () => {
+    const gatewayBody = JSON.stringify({ ok: false, error: 'SERVICE_ERROR', msg: 'upstream unavailable' });
+    const codeBody = (code: string) => JSON.stringify({ ok: false, error: 'SERVICE_ERROR', msg: code });
+
+    it.each(['502', '503', '504'])('retries a 429 with X-CC-Original-Status %s', async (original) => {
+      const { client, calls } = makeClient((attempt) =>
+        attempt === 0
+          ? new Response(gatewayBody, { status: 429, headers: { 'x-cc-original-status': original, 'Retry-After': '1' } })
+          : new Response(JSON.stringify({ uuid: 'u1' }), { status: 200 }),
+      );
+      const res = await client.payouts.info('u1');
+      expect(res.uuid).toBe('u1');
+      expect(calls.length).toBe(2);
+    });
+
+    it.each(['PAYOUT_FUNDS_BUSY', 'FAILED_TO_FETCH_LOCKED_FUNDS'])('retries a 429 with the code %s', async (code) => {
+      const { client, calls } = makeClient(() => new Response(codeBody(code), { status: 429 }), { retries: 2 });
+      const err = await client.payouts.info('u1').catch((e: unknown) => e);
+      expect((err as ApiError).httpStatus).toBe(429);
+      expect((err as ApiError).code).toBe(code);
+      expect((err as ApiError).originalStatus).toBeUndefined();
+      expect(calls.length).toBe(3);
+    });
+
+    it('keeps the body and Idempotency-Key and signs every attempt again', async () => {
+      const { client, calls } = makeClient((attempt) =>
+        attempt === 0
+          ? new Response(gatewayBody, { status: 429, headers: { 'X-CC-Original-Status': '503' } })
+          : new Response(JSON.stringify({ uuid: 'u1' }), { status: 200 }),
+      );
+      await client.send('POST', '/v1/payout/info', { uuid: 'u1' }, { idempotencyKey: 'key-1' });
+      const [first, second] = calls as [Captured, Captured];
+      const header = (c: Captured, name: string) => new Headers(c.init.headers).get(name);
+      expect(first.init.body).toBe(second.init.body);
+      expect(header(first, 'Idempotency-Key')).toBe('key-1');
+      expect(header(second, 'Idempotency-Key')).toBe('key-1');
+      expect(header(first, 'X-CC-Signature')).not.toBe(header(second, 'X-CC-Signature'));
+    });
+
+    it('sets originalStatus on the error once the attempts are spent', async () => {
+      const { client, calls } = makeClient(
+        () => new Response(gatewayBody, { status: 429, headers: { 'X-CC-Original-Status': '502' } }),
+        { retries: 2 },
+      );
+      const err = await client.payouts.info('u1').catch((e: unknown) => e);
+      expect((err as ApiError).httpStatus).toBe(429);
+      expect((err as ApiError).originalStatus).toBe(502);
+      expect(calls.length).toBe(3);
+    });
+
+    it.each([
+      [429, JSON.stringify({ ok: false, error: 'RATE_LIMITED', msg: 'too many requests' }), undefined, undefined],
+      [429, JSON.stringify({ ok: false, error: 'RESEND_TOO_SOON', msg: 'x' }), undefined, undefined],
+      [429, JSON.stringify({ ok: false, error: 'RATE_LIMITED' }), '500', 500],
+      [429, JSON.stringify({ ok: false, error: 'RATE_LIMITED' }), 'bad', undefined],
+      [429, JSON.stringify({ ok: false, error: 'RATE_LIMITED' }), '', undefined],
+      [422, gatewayBody, '500', 500],
+      [422, gatewayBody, '502', 502],
+    ] as const)('does not retry status %s %s (header %s)', async (status, body, header, original) => {
+      const { client, calls } = makeClient(
+        () => new Response(body, { status, headers: header === undefined ? {} : { 'X-CC-Original-Status': header } }),
+      );
+      const err = await client.payouts.info('u1').catch((e: unknown) => e);
+      expect((err as ApiError).httpStatus).toBe(status);
+      expect((err as ApiError).originalStatus).toBe(original);
+      expect(calls.length).toBe(1);
+    });
+  });
+
   it.each([429, 501, 505, 507, 520, 599])('attempts a %d exactly once', async (status) => {
     const { client, calls } = makeClient(() => new Response('nope', { status }));
     const err = await client.payouts.info('u1').catch((e: unknown) => e);
@@ -316,6 +385,17 @@ describe('isRetryable', () => {
     expect(isRetryable(networkError('connect ECONNREFUSED'))).toBe(true);
     expect(isRetryable(new TypeError('fetch failed'))).toBe(true);
     expect(isRetryable(new ApiError({ code: 'SOMETHING_ELSE' }))).toBe(false);
+    for (const originalStatus of [502, 503, 504]) {
+      expect(isRetryable(new ApiError({ httpStatus: 429, code: 'SERVICE_ERROR', originalStatus }))).toBe(true);
+    }
+    expect(isRetryable(new ApiError({ httpStatus: 429, code: 'SERVICE_ERROR', originalStatus: 500 }))).toBe(false);
+    expect(isRetryable(new ApiError({ httpStatus: 429, code: 'RATE_LIMITED' }))).toBe(false);
+    expect(isRetryable(new ApiError({ httpStatus: 429, code: ErrorCode.ResendTooSoon }))).toBe(false);
+    expect(isRetryable(new ApiError({ httpStatus: 429, code: ErrorCode.PayoutFundsBusy }))).toBe(true);
+    expect(isRetryable(new ApiError({ httpStatus: 429, code: ErrorCode.FailedToFetchLockedFunds }))).toBe(true);
+    expect(isRetryable(new ApiError({ httpStatus: 429, code: 'FAILED_TO_ANYTHING' }))).toBe(true);
+    expect(isRetryable(new ApiError({ httpStatus: 422, code: 'SERVICE_ERROR', originalStatus: 502 }))).toBe(false);
+    expect(isRetryable(new ApiError({ httpStatus: 400, code: ErrorCode.PayoutFundsBusy }))).toBe(false);
     expect(isRetryable('fetch failed')).toBe(false);
     expect(isRetryable(undefined)).toBe(false);
   });

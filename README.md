@@ -22,7 +22,7 @@ and `instanceof`-friendly error codes.
 - **Contract calls without hand-encoded calldata** - Solidity ABI for EVM and
   TRON, Anchor + Borsh for Solana, Jetton / NFT / comment helpers for TON.
 - **Local RSA decryption** of generated wallet private keys (opt-in).
-- Stable error codes via `ApiError`, automatic retry of HTTP 502, 503, 504 and network errors.
+- Stable error codes via `ApiError`, automatic retry of HTTP 502, 503, 504, temporary 429 and network errors.
 - Arbitrary-precision amounts via native `bigint` - never `number`/float.
 - Webhook verification + a typed handler for `http` / Express.
 - Promise-based polling that resolves when a payout / transaction / pay-in is final.
@@ -611,14 +611,19 @@ try {
 
 `err.serverTime` holds `server_time` (Unix seconds) when the body has it.
 
-The client retries HTTP 502, 503, 504 and network errors up to `retries` times
-(default 3); any other status, 500 included, is thrown on the first answer.
+`err.originalStatus` is the real status of a failure the gateway answered with
+another one (`X-CC-Original-Status`); undefined when absent.
+
+The client retries HTTP 502, 503, 504, network errors and HTTP 429 with
+`originalStatus` 502, 503 or 504 or with the code `PAYOUT_FUNDS_BUSY` or a code
+starting with `FAILED_TO_`, up to `retries` times (default 3); any other status,
+any other 429 and 500 included, is thrown on the first answer.
 `isRetryable(err)` applies the same rule.
 
 Failed items from `payouts.batchEstimate` and `payouts.batchExecute` carry
 optional `httpStatus` (wire `http_status`), the HTTP status the item would receive
 as a separate request. Successful items omit it. `isBatchItemRetryable(item)`
-returns true only for `httpStatus === 502`; retry a failed execution item with
+returns true only for `httpStatus` 502 or 429; retry a failed execution item with
 the same `orderId`.
 
 ## Amounts
@@ -646,7 +651,7 @@ const client = new CryptoChiefClient({
   apiKey: 'API_KEY',
   baseUrl: 'https://api-processing.crypto-chief.com', // default
   timeoutMs: 60_000,                                  // per-attempt
-  retries: 3,                                         // 502, 503, 504 + network errors
+  retries: 3,                                         // 502, 503, 504, temporary 429 + network errors
   retryBackoff: { baseMs: 200, maxMs: 5_000 },
   userAgent: 'my-service/1.0',
   fetch: globalThis.fetch,                            // inject a custom fetch

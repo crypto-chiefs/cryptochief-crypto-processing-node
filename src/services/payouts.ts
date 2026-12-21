@@ -210,11 +210,11 @@ export interface BatchItemResult {
 }
 
 /**
- * Whether a batch payout item can be retried: only HTTP 502.
+ * Whether a batch payout item can be retried: HTTP 502 or 429.
  * For batch execute, retry the item with the same `orderId`.
  */
 export function isBatchItemRetryable(item: BatchItemResult): boolean {
-  return item.httpStatus === 502;
+  return item.httpStatus === 502 || item.httpStatus === 429;
 }
 
 export interface BatchPayoutResponse {

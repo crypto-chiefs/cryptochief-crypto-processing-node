@@ -55,15 +55,28 @@ export class ApiError extends CryptoChiefError {
   readonly raw?: string;
   /** `server_time` from the body (Unix seconds), when present - sent with `SIGNATURE_TIMESTAMP_OUT_OF_RANGE`. */
   readonly serverTime?: number;
+  /**
+   * Real HTTP status of a failure the gateway answered with another status
+   * (`X-CC-Original-Status`); undefined when the header is absent.
+   */
+  readonly originalStatus?: number;
 
-  constructor(params: { httpStatus?: number; code: string; message?: string; raw?: string; serverTime?: number }) {
-    const { httpStatus = 0, code, message, raw, serverTime } = params;
+  constructor(params: {
+    httpStatus?: number;
+    code: string;
+    message?: string;
+    raw?: string;
+    serverTime?: number;
+    originalStatus?: number;
+  }) {
+    const { httpStatus = 0, code, message, raw, serverTime, originalStatus } = params;
     super(ApiError.format(httpStatus, code, message));
     this.name = 'ApiError';
     this.httpStatus = httpStatus;
     this.code = code;
     this.raw = raw;
     this.serverTime = serverTime;
+    this.originalStatus = originalStatus;
   }
 
   private static format(status: number, code: string, message?: string): string {
@@ -191,6 +204,10 @@ export const ErrorCode = {
   /** Request body exceeds the gateway limit (HTTP 413). */
   PayloadTooLarge: 'PAYLOAD_TOO_LARGE',
   NetworkError: 'NETWORK_ERROR',
+  /** Another request is using the funds of the wallet (HTTP 429). Retried automatically. */
+  PayoutFundsBusy: 'PAYOUT_FUNDS_BUSY',
+  /** The funds held by active payouts could not be checked (HTTP 429). Retried automatically, like every code starting with `FAILED_TO_`. */
+  FailedToFetchLockedFunds: 'FAILED_TO_FETCH_LOCKED_FUNDS',
 } as const;
 
 /** Union of the known stable error codes. */
@@ -213,13 +230,22 @@ const RETRYABLE_HTTP_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
 
 /**
  * Reports whether the client retries an error automatically: HTTP 502, 503,
- * 504, or a network error (no response, connection refused or reset, timeout,
- * unreadable response body). Any other status, 500 included, is not retried.
+ * 504, a network error (no response, connection refused or reset, timeout,
+ * unreadable response body), or HTTP 429 whose `originalStatus` is 502, 503 or
+ * 504 or whose code is `PAYOUT_FUNDS_BUSY` or starts with `FAILED_TO_`. Any
+ * other status, any other 429 and 500 included, is not retried.
  * The transport uses it internally; callers retrying at a higher level can too.
  */
 export function isRetryable(err: unknown): boolean {
   if (err instanceof ApiError) {
     if (err.httpStatus === 0) return err.code === ErrorCode.NetworkError;
+    if (err.httpStatus === 429) {
+      return (
+        (err.originalStatus !== undefined && RETRYABLE_HTTP_STATUSES.has(err.originalStatus)) ||
+        err.code === ErrorCode.PayoutFundsBusy ||
+        err.code.startsWith('FAILED_TO_')
+      );
+    }
     return RETRYABLE_HTTP_STATUSES.has(err.httpStatus);
   }
   // Any other Error is treated as a network error.

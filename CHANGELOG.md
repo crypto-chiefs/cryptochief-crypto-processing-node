@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Automatic retries also cover HTTP 429 with `X-CC-Original-Status` 502, 503 or 504 and 429 with the code `PAYOUT_FUNDS_BUSY` or a code starting with `FAILED_TO_`; any other 429 is not retried. `isRetryable` and `waitForTerminal` follow the same rule.
+- `ApiError.originalStatus`: the real status of a failure the gateway answered with another status (undefined when the header is absent).
+- `isBatchItemRetryable` returns true for `httpStatus` 502 and 429.
+- `ErrorCode.PayoutFundsBusy`, `ErrorCode.FailedToFetchLockedFunds`.
+
 ## [0.17.0] — 2026-12-02
 
 - Send the whole balance of a Bitcoin, Litecoin, Bitcoin Cash or Dogecoin wallet: `transactions.estimate({ full: true })` quotes it without `value`, and the response's `value` (base units, the amount to sign) and `sendable` (native coin) carry the result.
