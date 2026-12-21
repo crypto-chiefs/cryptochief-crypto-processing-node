@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.18.0] — 2026-12-21
 
 - Automatic retries also cover HTTP 429 with `X-CC-Original-Status` 502, 503 or 504 and 429 with the code `PAYOUT_FUNDS_BUSY` or a code starting with `FAILED_TO_`; any other 429 is not retried. `isRetryable` and `waitForTerminal` follow the same rule.
 - `ApiError.originalStatus`: the real status of a failure the gateway answered with another status (undefined when the header is absent).
